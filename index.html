@@ -79,7 +79,12 @@ input:focus,textarea:focus,select:focus{outline:2px solid var(--accent);outline-
 .mgrlist li:last-child{border-bottom:0}
 .mgrlist li span{min-width:0;overflow-wrap:anywhere}
 .mgrlist .none{color:var(--muted)}
-.medrow{display:grid;grid-template-columns:minmax(0,1fr) 96px;gap:10px}
+.mgrbtns{display:flex;gap:6px;flex:none}
+.mgrlist li.editing{display:block}
+.mgredit{display:grid;gap:6px}
+.mgredit .opt{padding:2px 0;font-size:.85rem}
+.mgredit .rowbtns{justify-content:flex-start}
+.medrow{display:grid;grid-template-columns:minmax(0,1fr)}
 .opt input{width:18px;height:18px;padding:0;flex:none;accent-color:var(--accent)}
 .status{min-height:1.3em;margin:0;font-size:.85rem;color:var(--muted)}
 .status.err{color:var(--warn)}
@@ -165,7 +170,6 @@ input:focus,textarea:focus,select:focus{outline:2px solid var(--accent);outline-
       </div>
       <div class="medrow">
         <label for="med">Medicine<select id="med"></select></label>
-        <label for="dose">Dose (mg)<input id="dose" type="number" min="0" step="any" inputmode="decimal"></label>
       </div>
       <div class="addwrap">
         <button type="button" class="linkbtn" id="mgrmedbtn" aria-expanded="false" aria-controls="mgrmed">Add or remove medicines</button>
@@ -219,7 +223,7 @@ input:focus,textarea:focus,select:focus{outline:2px solid var(--accent);outline-
   var $=function(id){return document.getElementById(id)};
   var BASE_MEDS=["Morphine","Omeprazole","Oxycodone","Stool Softener","Tizanidine"];
   var BASE_PURPS=["Pain relief","Muscle relaxer","Nausea","Reflux control"];
-  var custom={meds:[],purps:[],hidMeds:[],hidPurps:[]}, listDoc=null, mgrArmed=null, mgrTimer=null, LSL="medicine-log-lists";
+  var custom={meds:[],purps:[],hidMeds:[],hidPurps:[]}, listDoc=null, mgrArmed=null, mgrTimer=null, mgrEdit=null, LSL="medicine-log-lists";
   var entries=[], col=null, mode="device", armed=null, armTimer=null, snapTimer=null;
   var eodOpen=false, eodDate=null, editingId=null, origEntry=null, viewDay=null, calMonth=null;
   var LS="medicine-log-entries";
@@ -267,19 +271,73 @@ input:focus,textarea:focus,select:focus{outline:2px solid var(--accent);outline-
   function cfg(kind){return kind==="med"?{base:BASE_MEDS,cust:custom.meds,hid:custom.hidMeds,sel:msel,all:allMeds,word:"medicine"}:{base:BASE_PURPS,cust:custom.purps,hid:custom.hidPurps,sel:psel,all:allPurps,word:"purpose"}}
   function renderMgr(kind){
     var c=cfg(kind),ul=$("mgr"+kind+"list");ul.textContent="";
-    var list=c.all();
+    var list=c.all(),focusInp=null;
     if(!list.length){var li=el("li");li.appendChild(el("span","none","The list is empty. Add one below."));ul.appendChild(li);return}
     list.forEach(function(name){
+      if(mgrEdit&&mgrEdit.kind===kind&&mgrEdit.name===name){
+        var eli=el("li","editing"),wrap=el("div","mgredit");
+        var inp=document.createElement("input");inp.type="text";inp.maxLength=60;inp.value=name;inp.setAttribute("aria-label","New name for "+name);
+        var cl=el("label","opt"),cb=document.createElement("input");cb.type="checkbox";cb.checked=true;
+        cl.appendChild(cb);cl.appendChild(document.createTextNode("Update past entries too"));
+        var row=el("div","rowbtns"),sv=el("button","primary mini","Save"),cn=el("button","mini","Cancel");sv.type="button";cn.type="button";
+        sv.onclick=function(){renameOption(kind,name,inp.value,cb.checked)};
+        cn.onclick=function(){mgrEdit=null;renderMgr(kind)};
+        inp.addEventListener("keydown",function(ev){if(ev.key==="Enter"){ev.preventDefault();ev.stopPropagation();sv.onclick()}else if(ev.key==="Escape"){ev.preventDefault();ev.stopPropagation();cn.onclick()}});
+        row.appendChild(sv);row.appendChild(cn);wrap.appendChild(inp);wrap.appendChild(cl);wrap.appendChild(row);eli.appendChild(wrap);ul.appendChild(eli);focusInp=inp;return;
+      }
       var li=el("li");li.appendChild(el("span",null,name));
       var armed=mgrArmed&&mgrArmed.kind===kind&&mgrArmed.name===name;
+      var ed=el("button","mini","Edit");ed.type="button";ed.setAttribute("aria-label","Edit "+name+" in the "+c.word+" list");
+      ed.onclick=function(){mgrArmed=null;clearTimeout(mgrTimer);mgrEdit={kind:kind,name:name};renderMgr(kind)};
       var b=el("button","mini"+(armed?" arm":""),armed?"Confirm remove":"Remove");b.type="button";
       b.setAttribute("aria-label","Remove "+name+" from the "+c.word+" list");
       b.onclick=function(){
         if(armed){mgrArmed=null;clearTimeout(mgrTimer);removeOption(kind,name)}
         else{mgrArmed={kind:kind,name:name};clearTimeout(mgrTimer);mgrTimer=setTimeout(function(){mgrArmed=null;renderMgr(kind)},3500);renderMgr(kind)}
       };
-      li.appendChild(b);ul.appendChild(li);
+      var bt=el("span","mgrbtns");bt.appendChild(ed);bt.appendChild(b);li.appendChild(bt);ul.appendChild(li);
     });
+    if(focusInp){focusInp.focus();focusInp.select()}
+  }
+  async function renameOption(kind,oldName,rawNew,updatePast){
+    var c=cfg(kind),name=String(rawNew||"").replace(/\s+/g," ").trim();
+    if(!name){say("Type a name first.",true);return}
+    if(name===oldName){mgrEdit=null;renderMgr(kind);return}
+    var clash=c.all().filter(function(x){return x!==oldName&&x.toLowerCase()===name.toLowerCase()})[0];
+    if(clash){say(clash+" is already on the list. Pick a different name.",true);return}
+    var i=c.cust.indexOf(oldName);
+    if(i>=0)c.cust.splice(i,1);
+    else if(c.base.indexOf(oldName)>=0&&!hiddenHas(c.hid,oldName))c.hid.push(oldName);
+    var baseHit=c.base.filter(function(x){return x.toLowerCase()===name.toLowerCase()})[0];
+    if(baseHit&&hiddenHas(c.hid,baseHit)){c.hid.splice(0,c.hid.length,...c.hid.filter(function(h){return h.toLowerCase()!==baseHit.toLowerCase()}));name=baseHit}
+    else c.cust.push(name);
+    var changed=[];
+    if(updatePast){
+      entries.forEach(function(e){
+        var hit=false;
+        if(kind==="med"){
+          var names=namesOf(e);
+          if(names.indexOf(oldName)>=0){
+            var doses={},old=e.doses||{};
+            e.meds=names.map(function(n){var nn=n===oldName?name:n;if(old[n])doses[nn]=old[n];return nn});
+            e.doses=doses;e.med=medLines(e).join(", ");hit=true;
+          }
+        }else{
+          var ps=e.purposes&&e.purposes.length?e.purposes:(e.purpose?[e.purpose]:[]);
+          if(ps.indexOf(oldName)>=0){e.purposes=ps.map(function(p){return p===oldName?name:p});e.purpose=e.purposes.join(", ");hit=true}
+        }
+        if(hit)changed.push(e);
+      });
+    }
+    var wasSel=c.sel.value===oldName;
+    mgrEdit=null;if(wasSel)c.sel.value="";rebuildOptions();if(wasSel)c.sel.value=name;renderMgr(kind);
+    var ok=await saveLists();
+    if(changed.length){
+      if(mode==="account"&&col){try{await Promise.all(changed.map(function(e){return col.doc(e.id).set(e)}))}catch(err){say("Renamed the list item, but couldn't update some past entries. Try again.",true);return}}
+      else lsWrite();
+      render();
+    }
+    if(ok)say("Renamed "+oldName+" to "+name+(updatePast?(changed.length?". Updated "+changed.length+(changed.length===1?" past entry.":" past entries."):". No past entries used it."):". Past entries keep the old name."));
   }
   function removeOption(kind,name){
     var c=cfg(kind),i=c.cust.indexOf(name);
@@ -313,11 +371,11 @@ input:focus,textarea:focus,select:focus{outline:2px solid var(--accent);outline-
   rebuildOptions();
   function picked(){return msel.value?[msel.value]:[]}
   function pickedPurps(){return psel.value?[psel.value]:[]}
-  function doseOf(n){return n&&msel.value===n?$("dose").value.trim():""}
+  function doseOf(n){return editingId&&origEntry&&origEntry.doses&&msel.value===n?(origEntry.doses[n]||""):""}
   function medText(n){var d=doseOf(n);return d?n+" "+d+" mg":n}
   function ensureOpt(sel,v){if(v&&!Array.prototype.some.call(sel.options,function(o){return o.value===v})){var o=document.createElement("option");o.value=v;o.textContent=v;sel.appendChild(o)}}
   function resetForm(){
-    msel.value="";$("dose").value="";psel.value="";
+    msel.value="";psel.value="";
     Array.prototype.forEach.call(document.querySelectorAll("input[name=qty]"),function(i){i.checked=false});
     $("side").value="";$("date").value=todayStr();$("time").value=nowStr();
   }
@@ -328,7 +386,6 @@ input:focus,textarea:focus,select:focus{outline:2px solid var(--accent);outline-
     var names=namesOf(e),mv=names.length>1?(e.med||names.join(", ")):(names[0]||""),pv=purposeOf(e);
     ensureOpt(msel,mv);ensureOpt(psel,pv);
     $("date").value=e.date;$("time").value=e.time;msel.value=mv;
-    $("dose").value=names.length===1&&e.doses&&e.doses[names[0]]?e.doses[names[0]]:"";
     psel.value=pv;
     Array.prototype.forEach.call(document.querySelectorAll("input[name=qty]"),function(i){i.checked=(i.value===String(e.qty))});
     $("side").value=e.side||"";
@@ -340,7 +397,6 @@ input:focus,textarea:focus,select:focus{outline:2px solid var(--accent);outline-
     var names=namesOf(e),mv=names.length>1?(e.med||names.join(", ")):(names[0]||""),pv=purposeOf(e);
     ensureOpt(msel,mv);ensureOpt(psel,pv);
     $("date").value=todayStr();$("time").value=nowStr();msel.value=mv;
-    $("dose").value=names.length===1&&e.doses&&e.doses[names[0]]?e.doses[names[0]]:"";
     psel.value=pv;
     Array.prototype.forEach.call(document.querySelectorAll("input[name=qty]"),function(i){i.checked=(i.value===String(e.qty))});
     $("side").value="";
@@ -520,7 +576,7 @@ input:focus,textarea:focus,select:focus{outline:2px solid var(--accent);outline-
       viewDay=(e.date===todayStr()?null:e.date);calMonth=monthOf(e.date);
       var was=editingId;
       editingId=null;origEntry=null;setEditUi(false);
-      msel.value="";$("dose").value="";psel.value="";
+      msel.value="";psel.value="";
       Array.prototype.forEach.call(document.querySelectorAll("input[name=qty]"),function(i){i.checked=false});$("side").value="";$("time").value=nowStr();
       if(was){$("date").value=todayStr();say("Saved changes to "+e.med+" at "+fmtTime(e.time)+".")}
       else say("Added "+e.med+" at "+fmtTime(e.time)+".");
@@ -726,12 +782,14 @@ input:focus,textarea:focus,select:focus{outline:2px solid var(--accent);outline-
     if(!entries.length){say("Nothing to export yet. Add a dose first.",true);return}
     var rows=entries.slice().sort(function(a,b){return (a.date+a.time).localeCompare(b.date+b.time)||(a.ts||0)-(b.ts||0)});
     var num=function(v){return /^-?\d+(\.\d+)?$/.test(String(v))?Number(v):(v==null?"":v)};
-    var sheet=[["Date","Time","Medicine","Dose (mg)","Purpose","Quantity taken","Side effects"]].concat(rows.map(function(e){
+    var hasDose=rows.some(function(e){return namesOf(e).some(function(n){return e.doses&&e.doses[n]})});
+    var head=["Date","Time","Medicine"].concat(hasDose?["Dose (mg)"]:[],["Purpose","Quantity taken","Side effects"]);
+    var sheet=[head].concat(rows.map(function(e){
       var names=namesOf(e),doses=names.map(function(n){return e.doses&&e.doses[n]?e.doses[n]:""});
       var dose=names.length===1?num(doses[0]):(doses.some(Boolean)?doses.join("; "):"");
-      return [e.date,fmtTime(e.time),names.join("; "),dose,purposeOf(e),num(e.qty),e.side||""];
+      return [e.date,fmtTime(e.time),names.join("; ")].concat(hasDose?[dose]:[],[purposeOf(e),num(e.qty),e.side||""]);
     }));
-    saveFile("medicine-log.xlsx",xlsxBytes(sheet,[12,11,20,11,18,15,40]));
+    saveFile("medicine-log.xlsx",xlsxBytes(sheet,hasDose?[12,11,20,11,18,15,40]:[12,11,20,18,15,40]));
   };
 
   init();
