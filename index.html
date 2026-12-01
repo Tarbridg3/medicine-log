@@ -118,6 +118,12 @@ input:focus,textarea:focus,select:focus{outline:2px solid var(--accent);outline-
 .dot.chemo{background:#2ecc71}
 .cd.sel .dot.chemo{background:#0f7a3a;box-shadow:0 0 0 1px #ffffff}
 .chemocard{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px 14px;display:grid;gap:10px;margin-bottom:10px}
+.modalov{position:fixed;inset:0;background:rgba(0,0,0,.65);display:flex;align-items:center;justify-content:center;padding:16px;z-index:1000}
+.modal{background:var(--surface);border:1px solid var(--gold);border-radius:12px;padding:18px;max-width:380px;width:100%;display:grid;gap:12px;box-shadow:0 12px 40px rgba(0,0,0,.6)}
+.modal h3{margin:0;font-size:17px}
+.modal p{margin:0;font-size:14px;color:var(--muted,inherit)}
+.modalbtns{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap}
+.modalbtns .danger{background:#a8323a;color:#fff;border-color:#e5484d}
 .daymarks{display:flex;gap:8px;margin-bottom:10px}
 .pumpcol{flex:1 1 0;min-width:0;display:grid;gap:8px;align-content:start}
 .pumpcol .pumptoggle{width:100%;min-width:0;justify-content:center;text-align:center;padding-left:8px;padding-right:8px;font-size:13px;line-height:1.25}
@@ -568,19 +574,36 @@ input:focus,textarea:focus,select:focus{outline:2px solid var(--accent);outline-
     return m;
   }
   function pumpLine(p){return "Pump removed: "+(p.time?fmtTime(p.time):"time not recorded")}
+  /* in-page confirmation popup (confirm() is blocked in the viewer) */
+  function askConfirm(title,msg,yesLabel,onYes){
+    var prev=document.activeElement,ov=el("div","modalov"),dlg=el("div","modal");
+    dlg.setAttribute("role","alertdialog");dlg.setAttribute("aria-modal","true");dlg.setAttribute("aria-labelledby","mtitle");dlg.setAttribute("aria-describedby","mmsg");
+    var h=el("h3",null,title);h.id="mtitle";var p=el("p",null,msg);p.id="mmsg";
+    var row=el("div","modalbtns"),no=el("button",null,"Keep it"),yes=el("button","danger",yesLabel);no.type="button";yes.type="button";
+    function close(){document.removeEventListener("keydown",key,true);if(ov.parentNode)ov.parentNode.removeChild(ov);try{if(prev&&prev.focus&&document.contains(prev))prev.focus()}catch(e){}}
+    function key(ev){if(ev.key==="Escape"){ev.stopPropagation();close()}else if(ev.key==="Tab"){var f=[no,yes],i=f.indexOf(document.activeElement);ev.preventDefault();f[(i+(ev.shiftKey?f.length-1:1))%f.length].focus()}}
+    no.onclick=close;yes.onclick=function(){close();onYes()};
+    ov.addEventListener("mousedown",function(ev){if(ev.target===ov)close()});
+    document.addEventListener("keydown",key,true);
+    row.appendChild(no);row.appendChild(yes);dlg.appendChild(h);dlg.appendChild(p);dlg.appendChild(row);ov.appendChild(dlg);document.body.appendChild(ov);no.focus();
+  }
+  var chemoOpen={};
+
   function renderChemoCard(day,sec,bar){
     var rec=chemo[day],cc=el("div","chemocard"+(rec?" on":""));
-    var armedNow=chemoArmed===day;
-    var tg=el("button","chemotoggle"+(rec?" on":"")+(armedNow?" arm":""));tg.type="button";tg.setAttribute("aria-pressed",String(!!rec));
+    var open=!!chemoOpen[day];
+    var tg=el("button","chemotoggle"+(rec?" on":""));tg.type="button";tg.setAttribute("aria-pressed",String(!!rec));
     tg.appendChild(el("span","gdot"));
-    tg.appendChild(document.createTextNode(armedNow?"Confirm remove chemo day":(rec?"Chemo taken this day":"Mark chemo taken this day")));
+    tg.appendChild(document.createTextNode(rec?"Chemo taken this day":"Mark chemo taken this day"));
     tg.onclick=function(){
-      if(!rec){chemoDraft=null;saveChemo(day,{notes:"",ts:Date.now()}).then(function(ok){if(ok)say("Marked "+fmtDate(day)+" as a chemo day.")});return}
-      if(armedNow){chemoArmed=null;clearTimeout(chemoTimer);chemoDraft=null;saveChemo(day,null).then(function(ok){if(ok)say("Removed the chemo day and its details.")});render()}
-      else{chemoArmed=day;clearTimeout(chemoTimer);chemoTimer=setTimeout(function(){chemoArmed=null;render()},3500);render()}
+      if(!rec){chemoDraft=null;chemoOpen[day]=true;saveChemo(day,{notes:"",ts:Date.now()}).then(function(ok){if(ok)say("Marked "+fmtDate(day)+" as a chemo day.");else{delete chemoOpen[day];render()}});return}
+      if(!open){chemoOpen[day]=true;render();return}
+      askConfirm("Remove chemo day?","This unmarks "+fmtDate(day)+" as a chemo day and deletes its infusion times and notes.","Remove",function(){
+        chemoDraft=null;delete chemoOpen[day];saveChemo(day,null).then(function(ok){if(ok)say("Removed the chemo day and its details.")});render();
+      });
     };
     bar.appendChild(tg);
-    if(rec){
+    if(rec&&open){
       var data=chemoData(day);
       var upd=function(k,v){data[k]=v;chemoDraft={day:day,data:data}};
       var field=function(text,id,type,key){
@@ -593,22 +616,20 @@ input:focus,textarea:focus,select:focus{outline:2px solid var(--accent);outline-
       var row=el("div","chemorow"),sv=el("button","primary mini","Save chemo details");sv.type="button";
       sv.onclick=function(){
         var o=Object.assign({},rec,{notes:(data.notes||"").trim(),start:data.start||"",stop:data.stop||"",ts:rec.ts||Date.now()});
-        saveChemo(day,o).then(function(ok){if(ok){chemoDraft=null;say("Saved chemo details for "+fmtDate(day)+".");render()}});
+        saveChemo(day,o).then(function(ok){if(ok){chemoDraft=null;chemoOpen[day]=false;say("Saved chemo details for "+fmtDate(day)+". Press Chemo taken this day to view or edit them.");render()}});
       };
       row.appendChild(sv);cc.appendChild(row);
     }
-    if(rec)sec.appendChild(cc);
+    if(rec&&open)sec.appendChild(cc);
   }
   function renderPumpCard(day,sec,bar){
     var pm=pumpMap()[day],pc=el("div","pumpcol");
-    var armedNow=pumpArmed===day;
-    var tg=el("button","pumptoggle"+(pm?" on":"")+(armedNow?" arm":""));tg.type="button";tg.setAttribute("aria-pressed",String(!!pm));
+    var tg=el("button","pumptoggle"+(pm?" on":""));tg.type="button";tg.setAttribute("aria-pressed",String(!!pm));
     tg.appendChild(el("span","rdot"));
-    tg.appendChild(document.createTextNode(armedNow?"Confirm remove":"Pump Removed"));
+    tg.appendChild(document.createTextNode("Pump Removed"));
     tg.onclick=function(){
       if(!pm){pumpDraft=null;savePump(day,{time:"",ts:Date.now()}).then(function(ok){if(ok){say("Marked the pump as removed on "+fmtDate(day)+". Add the time below.");var t=$("pumptime");if(t)t.focus()}});return}
-      if(armedNow){pumpArmed=null;clearTimeout(pumpTimer);pumpDraft=null;clearPump(day);render()}
-      else{pumpArmed=day;clearTimeout(pumpTimer);pumpTimer=setTimeout(function(){pumpArmed=null;render()},3500);render()}
+      askConfirm("Remove pump removal?","This clears the Pump Removed mark and time for "+fmtDate(day)+".","Remove",function(){pumpDraft=null;clearPump(day);render()});
     };
     pc.appendChild(tg);bar.appendChild(pc);
     if(pm){
