@@ -150,6 +150,9 @@ input:focus,textarea:focus,select:focus{outline:2px solid var(--accent);outline-
 .cd.sel .dot.pump{background:#b3261e;box-shadow:0 0 0 1px #ffffff}
 .chemorow{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 @media(max-width:520px){.dayhead h3{flex:1 1 100%}}
+button.copybtn{background:#1f6fe0;color:#ffffff;border-color:#4d94ff}
+button.copybtn:hover{background:#2f80f0;color:#ffffff;border-color:#8dbcff}
+button.copybtn[aria-expanded="true"]{background:#1857b3}
 .copypanel{background:var(--surface);border:1px solid var(--gold);border-radius:10px;padding:12px 14px;display:grid;gap:10px;margin-bottom:10px}
 .copypanel h4{margin:0;font-size:14px}
 .copylist{display:grid;gap:6px}
@@ -695,7 +698,7 @@ input:focus,textarea:focus,select:focus{outline:2px solid var(--accent);outline-
       var pb=el("button","mini printbtn","Print Meds");pb.type="button";pb.setAttribute("aria-label","Print "+fmtDate(day));
       pb.onclick=function(){openPdf("medicine-log-"+day+".pdf",dayPdf(list,day))};
       dh.appendChild(pb);
-      var cb2=el("button","mini","Copy to another day");cb2.type="button";cb2.setAttribute("aria-expanded",String(!!(copyUi&&copyUi.day===day)));
+      var cb2=el("button","mini copybtn","Copy to another day");cb2.type="button";cb2.setAttribute("aria-expanded",String(!!(copyUi&&copyUi.day===day)));
       cb2.onclick=function(){
         if(copyUi&&copyUi.day===day){copyUi=null}
         else{var sel={};list.forEach(function(e){sel[e.id]=true});copyUi={day:day,target:nextDay(day),sel:sel}}
