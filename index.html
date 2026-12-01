@@ -143,7 +143,13 @@ input:focus,textarea:focus,select:focus{outline:2px solid var(--accent);outline-
 .dot.pump{background:#ff5c61}
 .cd.sel .dot.pump{background:#b3261e;box-shadow:0 0 0 1px #ffffff}
 .chemorow{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-.dayhead{display:flex;gap:10px;align-items:center;margin:0 0 8px}
+@media(max-width:520px){.dayhead h3{flex:1 1 100%}}
+.copypanel{background:var(--surface);border:1px solid var(--gold);border-radius:10px;padding:12px 14px;display:grid;gap:10px;margin-bottom:10px}
+.copypanel h4{margin:0;font-size:14px}
+.copylist{display:grid;gap:6px}
+.copyitem{display:flex;gap:8px;align-items:flex-start;font-size:13px;text-transform:none;letter-spacing:0}
+.copyitem input{width:auto;margin-top:2px;flex:none}
+.dayhead{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:0 0 8px}
 .day h3{flex:1;min-width:0;margin:0;font-size:.95rem;font-weight:600}
 .daytoggle{display:flex;width:100%;justify-content:space-between;align-items:baseline;gap:10px;background:none;border:0;border-radius:4px;padding:4px 0;color:var(--on-page);font:inherit;font-weight:600;text-align:left;cursor:pointer}
 .dtitle{text-decoration:underline;text-underline-offset:3px;text-decoration-thickness:1px}
@@ -624,6 +630,38 @@ input:focus,textarea:focus,select:focus{outline:2px solid var(--accent);outline-
     if(ok)say("Removed the pump removal mark for "+fmtDate(day)+".");
   }
 
+  /* copy a day's doses to another day */
+  var copyUi=null;
+  function nextDay(day){var p=day.split("-"),d=new Date(+p[0],+p[1]-1,+p[2]+1);return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate())}
+  function renderCopyPanel(day,list,sec){
+    var cu=copyUi;if(!cu||cu.day!==day)return;
+    var box=el("div","copypanel");box.appendChild(el("h4",null,"Copy doses to another day"));
+    var lab=el("label",null,"Copy to"),di=document.createElement("input");di.type="date";di.id="copydate";di.value=cu.target;
+    di.addEventListener("input",function(){cu.target=di.value});lab.appendChild(di);box.appendChild(lab);
+    var ul=el("div","copylist");
+    list.forEach(function(e){
+      var l=el("label","copyitem"),cb=document.createElement("input");cb.type="checkbox";cb.checked=!!cu.sel[e.id];
+      cb.addEventListener("change",function(){cu.sel[e.id]=cb.checked});
+      l.appendChild(cb);l.appendChild(el("span",null,fmtTime(e.time)+" \u2013 "+namesOf(e).join(", ")+(e.purpose?" ("+e.purpose+")":"")+", qty "+e.qty));ul.appendChild(l);
+    });
+    box.appendChild(ul);
+    var row=el("div","chemorow"),go=el("button","primary mini","Copy"),cx=el("button","mini","Cancel");go.type="button";cx.type="button";
+    go.onclick=async function(){
+      var chosen=list.filter(function(e){return cu.sel[e.id]});
+      if(!cu.target){say("Choose the day to copy to.",true);return}
+      if(cu.target===day){say("Choose a different day than the one you are copying from.",true);return}
+      if(!chosen.length){say("Select at least one dose to copy.",true);return}
+      var n=0,t=Date.now();
+      for(var i=0;i<chosen.length;i++){
+        var s=chosen[i],c=Object.assign({},s,{id:"e"+(t+i).toString(36)+Math.random().toString(36).slice(2,6),date:cu.target,ts:t+i});
+        if(await save(c))n++;else break;
+      }
+      if(n){var tg=cu.target;copyUi=null;viewDay=(tg===todayStr()?null:tg);calMonth=monthOf(tg);render();say("Copied "+n+(n===1?" dose":" doses")+" to "+fmtDate(tg)+".")}
+    };
+    cx.onclick=function(){copyUi=null;render()};
+    row.appendChild(go);row.appendChild(cx);box.appendChild(row);sec.appendChild(box);
+  }
+
   function render(){
     renderEod();renderCal();
     var log=$("log");log.textContent="";
@@ -636,8 +674,15 @@ input:focus,textarea:focus,select:focus{outline:2px solid var(--accent);outline-
       var pb=el("button","mini printbtn","Print Meds");pb.type="button";pb.setAttribute("aria-label","Print "+fmtDate(day));
       pb.onclick=function(){openPdf("medicine-log-"+day+".pdf",dayPdf(list,day))};
       dh.appendChild(pb);
+      var cb2=el("button","mini","Copy to another day");cb2.type="button";cb2.setAttribute("aria-expanded",String(!!(copyUi&&copyUi.day===day)));
+      cb2.onclick=function(){
+        if(copyUi&&copyUi.day===day){copyUi=null}
+        else{var sel={};list.forEach(function(e){sel[e.id]=true});copyUi={day:day,target:nextDay(day),sel:sel}}
+        render();
+      };
+      dh.appendChild(cb2);
     }
-    sec.appendChild(dh);
+    sec.appendChild(dh);renderCopyPanel(day,list,sec);
     var mbar=el("div","daymarks");sec.appendChild(mbar);renderChemoCard(day,sec,mbar);renderPumpCard(day,sec,mbar);
     if(!list.length){
       var em=el("div","empty");em.appendChild(el("strong",null,"No doses logged"));
