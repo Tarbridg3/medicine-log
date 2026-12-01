@@ -859,9 +859,9 @@ input:focus,textarea:focus,select:focus{outline:2px solid var(--accent);outline-
   }
   function drawHeader(p,day){
     p.txt("F2",22,PM,PH-PM-18,"Medicine Log");
-    p.txt("F1",11,PM,PH-PM-44,"Name:");p.ln(PM+36,PH-PM-46,PM+260,PH-PM-46);
-    if(day)p.txt("F1",11,PM+290,PH-PM-44,"Date: "+day);
-    else{p.txt("F1",11,PM+290,PH-PM-44,"Month / Year:");p.ln(PM+375,PH-PM-46,PW-PM,PH-PM-46)}
+    if(day)p.txt("F2",13,PM,PH-PM-42,day);
+    else{p.txt("F1",11,PM,PH-PM-44,"Name:");p.ln(PM+36,PH-PM-46,PM+260,PH-PM-46);
+      p.txt("F1",11,PM+290,PH-PM-44,"Month / Year:");p.ln(PM+375,PH-PM-46,PW-PM,PH-PM-46)}
   }
   function startPage(day,noTable,top){
     var p=Page(),t=top||TOP;if(!top)drawHeader(p,day);
