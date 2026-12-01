@@ -127,6 +127,8 @@ input:focus,textarea:focus,select:focus{outline:2px solid var(--accent);outline-
 .daymarks{display:flex;gap:8px;margin-bottom:10px}
 .pumpcol{flex:1 1 0;min-width:0;display:grid;gap:8px;align-content:start}
 .pumpcol .pumptoggle{width:100%;min-width:0;justify-content:center;text-align:center;padding-left:8px;padding-right:8px;font-size:13px;line-height:1.25}
+.pumpsaved{display:flex;gap:8px;align-items:center;justify-content:space-between;font-size:12px;flex-wrap:wrap}
+.linkbtn{background:none;border:0;padding:2px 0;color:var(--gold);text-decoration:underline;font:inherit;font-size:12px;cursor:pointer;min-height:0}
 .pumpcol label{font-size:11px}
 .pumpcol input{width:100%;min-width:0}
 .pumpcol .chemorow{display:grid;gap:6px;justify-items:start}
@@ -625,6 +627,7 @@ button.copybtn[aria-expanded="true"]{background:#ffffff;color:#000000;border-col
     }
     if(rec&&open)sec.appendChild(cc);
   }
+  var pumpEdit=null;
   function renderPumpCard(day,sec,bar){
     var pm=pumpMap()[day],pc=el("div","pumpcol");
     var tg=el("button","pumptoggle"+(pm?" on":""));tg.type="button";tg.setAttribute("aria-pressed",String(!!pm));
@@ -635,14 +638,18 @@ button.copybtn[aria-expanded="true"]{background:#ffffff;color:#000000;border-col
       askConfirm("Remove pump removal?","This clears the Pump Removed mark and time for "+fmtDate(day)+".","Remove",function(){pumpDraft=null;clearPump(day);render()});
     };
     pc.appendChild(tg);bar.appendChild(pc);
-    if(pm){
+    if(pm&&pm.time&&pumpEdit!==day){
+      var sm=el("div","pumpsaved");sm.appendChild(el("span",null,"Removed at "+fmtTime(pm.time)));
+      var eb=el("button","linkbtn","Edit time");eb.type="button";eb.onclick=function(){pumpEdit=day;pumpDraft=null;render();var t=$("pumptime");if(t)t.focus()};
+      sm.appendChild(eb);pc.appendChild(sm);
+    }else if(pm){
       var cur=(pumpDraft&&pumpDraft.day===day)?pumpDraft.time:(pm.time||"");
       var lab=el("label",null,"What time was the pump removed?"),inp=document.createElement("input");inp.type="time";inp.id="pumptime";inp.value=cur;
       inp.addEventListener("input",function(){pumpDraft={day:day,time:inp.value}});lab.appendChild(inp);pc.appendChild(lab);
       var row=el("div","chemorow"),sv=el("button","primary mini","Save time");sv.type="button";
       sv.onclick=function(){
         if(!inp.value){say("Choose the time the pump was removed.",true);inp.focus();return}
-        savePump(day,{time:inp.value,ts:pm.ts||Date.now()}).then(function(ok){if(ok){pumpDraft=null;say("Saved the pump removal time for "+fmtDate(day)+".");render()}});
+        savePump(day,{time:inp.value,ts:pm.ts||Date.now()}).then(function(ok){if(ok){pumpDraft=null;pumpEdit=null;say("Saved the pump removal time for "+fmtDate(day)+".");render()}});
       };
       row.appendChild(sv);if(!pm.time)row.appendChild(el("span","status","Time not saved yet."));pc.appendChild(row);
     }
