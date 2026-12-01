@@ -599,7 +599,7 @@ button.copybtn[aria-expanded="true"]{background:#ffffff;color:#000000;border-col
     var open=!!chemoOpen[day];
     var tg=el("button","chemotoggle"+(rec?" on":""));tg.type="button";tg.setAttribute("aria-pressed",String(!!rec));
     tg.appendChild(el("span","gdot"));
-    tg.appendChild(document.createTextNode(rec?"Chemo taken this day":"Mark chemo taken this day"));
+    tg.appendChild(document.createTextNode(rec?"Chemo taken this day":"Chemo not taken"));
     tg.onclick=function(){
       if(!rec){chemoDraft=null;chemoOpen[day]=true;saveChemo(day,{notes:"",ts:Date.now()}).then(function(ok){if(ok)say("Marked "+fmtDate(day)+" as a chemo day.");else{delete chemoOpen[day];render()}});return}
       if(!open){chemoOpen[day]=true;render();return}
