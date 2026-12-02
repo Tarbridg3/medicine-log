@@ -84,6 +84,16 @@ input:focus,textarea:focus,select:focus{outline:2px solid var(--accent);outline-
 .mgredit{display:grid;gap:6px}
 .mgredit .opt{padding:2px 0;font-size:.85rem}
 .mgredit .rowbtns{justify-content:flex-start}
+.medbtn{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;text-align:left;font:inherit;font-size:15px;font-weight:400;text-transform:none;letter-spacing:0;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:9px 10px;min-height:42px}
+.medbtn span:first-child{min-width:0;overflow-wrap:anywhere}
+.medpanel{display:grid;gap:4px;border:1px solid var(--line);border-radius:6px;padding:6px;background:var(--bg);max-height:420px;overflow:auto}
+.medwrap{display:grid;gap:4px}
+.medqty{display:grid;gap:4px;padding:0 6px 8px 34px}
+.medqlab{font-size:.72rem;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+.medqty .rad span{padding:6px 0}
+.medopt{display:flex;flex-direction:row;align-items:center;gap:10px;font-size:15px;font-weight:400;text-transform:none;letter-spacing:0;color:var(--fg);padding:7px 6px;border-radius:4px;cursor:pointer}
+.medopt:hover{background:rgba(255,255,255,.06)}
+.medopt input{width:18px;height:18px;flex:none;margin:0;padding:0;accent-color:var(--gold)}
 .medrow{display:grid;grid-template-columns:minmax(0,1fr)}
 .opt input{width:18px;height:18px;padding:0;flex:none;accent-color:var(--accent)}
 .status{min-height:1.3em;margin:0;font-size:.85rem;color:var(--muted)}
@@ -215,7 +225,10 @@ button.copybtn[aria-expanded="true"]{background:#ffffff;color:#000000;border-col
         <label for="time">Time<input id="time" type="time" required></label>
       </div>
       <div class="medrow">
-        <label for="med">Medicine<select id="med"></select></label>
+        <div class="lbl msel" id="medbox"><span id="medlab">Medicine</span>
+          <button type="button" class="medbtn" id="medbtn" aria-expanded="false" aria-controls="medpanel" aria-labelledby="medlab medsum"><span id="medsum">Select one or more</span><span aria-hidden="true">&#9662;</span></button>
+          <div class="medpanel" id="medpanel" role="group" aria-labelledby="medlab" hidden></div>
+        </div>
       </div>
       <div class="addwrap">
         <button type="button" class="linkbtn" id="mgrmedbtn" aria-expanded="false" aria-controls="mgrmed">Add or remove medicines</button>
@@ -240,15 +253,6 @@ button.copybtn[aria-expanded="true"]{background:#ffffff;color:#000000;border-col
           </div>
         </div>
       </div>
-      <fieldset class="qtyset">
-        <legend>Quantity taken</legend>
-        <div class="radios">
-          <label class="rad"><input type="radio" name="qty" value="1" required><span>1</span></label>
-          <label class="rad"><input type="radio" name="qty" value="2"><span>2</span></label>
-          <label class="rad"><input type="radio" name="qty" value="3"><span>3</span></label>
-          <label class="rad"><input type="radio" name="qty" value="4"><span>4</span></label>
-        </div>
-      </fieldset>
       <label for="side">Side effects, if any<textarea id="side"></textarea></label>
       <button type="submit" class="primary" id="fsub">Add to log</button>
       <button type="button" id="fcancel" hidden>Cancel edit</button>
@@ -293,7 +297,48 @@ button.copybtn[aria-expanded="true"]{background:#ffffff;color:#000000;border-col
   $("date").value=todayStr(); $("time").value=nowStr();
 
   /* ---------- form controls ---------- */
-  var msel=$("med"), psel=$("purpose");
+  var psel=$("purpose");
+  /* medicine picker: a dropdown of checkboxes so several medicines can be chosen */
+  var msel={values:[],q:{},
+    has:function(n){return this.values.indexOf(n)>=0},
+    add:function(n){if(n&&!this.has(n)){this.values.push(n);this.sync()}},
+    remove:function(n){var i=this.values.indexOf(n);if(i>=0){this.values.splice(i,1);this.sync()}},
+    rename:function(a,b){this.values=this.values.map(function(x){return x===a?b:x});if(this.q[a]){this.q[b]=this.q[a];delete this.q[a]}this.sync()},
+    set:function(arr,q){this.values=(arr||[]).filter(Boolean);this.q=q||{};this.sync()},
+    ordered:function(){var all=allMeds(),v=this.values;return all.filter(function(x){return v.indexOf(x)>=0}).concat(v.filter(function(x){return all.indexOf(x)<0}))},
+    sync:function(){renderMedBox()}
+  };
+  function renderMedBox(){
+    var panel=$("medpanel"),all=allMeds(),extra=msel.values.filter(function(x){return all.indexOf(x)<0});
+    panel.textContent="";
+    all.concat(extra).forEach(function(n,idx){
+      var wrap=document.createElement("div");wrap.className="medwrap";
+      var l=document.createElement("label");l.className="medopt";
+      var cb=document.createElement("input");cb.type="checkbox";cb.checked=msel.has(n);
+      l.appendChild(cb);l.appendChild(document.createTextNode(n));wrap.appendChild(l);
+      var qr=document.createElement("div");qr.className="medqty";qr.hidden=!cb.checked;
+      var ql=document.createElement("span");ql.className="medqlab";ql.id="mq"+idx;ql.textContent="Quantity taken";qr.appendChild(ql);
+      var rg=document.createElement("div");rg.className="radios";rg.setAttribute("role","radiogroup");rg.setAttribute("aria-labelledby","mq"+idx);
+      ["1","2","3","4"].forEach(function(v){
+        var rl=document.createElement("label");rl.className="rad";
+        var ri=document.createElement("input");ri.type="radio";ri.name="mqty"+idx;ri.value=v;ri.checked=msel.q[n]===v;
+        ri.addEventListener("change",function(){msel.q[n]=v});
+        var sp=document.createElement("span");sp.textContent=v;rl.appendChild(ri);rl.appendChild(sp);rg.appendChild(rl);
+      });
+      qr.appendChild(rg);wrap.appendChild(qr);
+      cb.addEventListener("change",function(){
+        if(cb.checked){if(!msel.has(n))msel.values.push(n)}else msel.values=msel.values.filter(function(x){return x!==n});
+        qr.hidden=!cb.checked;updateMedSummary();
+      });
+      panel.appendChild(wrap);
+    });
+    updateMedSummary();
+  }
+  function updateMedSummary(){var o=msel.ordered();$("medsum").textContent=o.length?o.join(", "):"Select one or more"}
+  $("medbtn").onclick=function(){var p=$("medpanel"),open=p.hidden;p.hidden=!open;this.setAttribute("aria-expanded",String(open))};
+  function selHas(kind,n){return kind==="med"?msel.has(n):psel.value===n}
+  function selDrop(kind,n){if(kind==="med")msel.remove(n);else if(psel.value===n)psel.value=""}
+  function selAdd(kind,n){if(kind==="med")msel.add(n);else psel.value=n}
   function sortCI(a,b){return a.toLowerCase().localeCompare(b.toLowerCase())}
   function hiddenHas(arr,x){return arr.some(function(h){return h.toLowerCase()===x.toLowerCase()})}
   function allMeds(){return BASE_MEDS.filter(function(x){return !hiddenHas(custom.hidMeds,x)}).concat(custom.meds).sort(sortCI)}
@@ -304,7 +349,7 @@ button.copybtn[aria-expanded="true"]{background:#ffffff;color:#000000;border-col
     if(cur&&list.indexOf(cur)<0){var o=document.createElement("option");o.value=cur;o.textContent=cur;sel.appendChild(o)}
     sel.value=cur;
   }
-  function rebuildOptions(){fillSelect(msel,allMeds());fillSelect(psel,allPurps())}
+  function rebuildOptions(){renderMedBox();fillSelect(psel,allPurps())}
   function clean(a){return Array.isArray(a)?a.filter(function(x){return typeof x==="string"&&x}):[]}
   function loadLists(o){
     o=o||{};custom.meds=clean(o.meds);custom.purps=clean(o.purps);custom.hidMeds=clean(o.hidMeds);custom.hidPurps=clean(o.hidPurps);
@@ -316,7 +361,7 @@ button.copybtn[aria-expanded="true"]{background:#ffffff;color:#000000;border-col
     else{try{localStorage.setItem(LSL,JSON.stringify(data))}catch(e){}}
     return true;
   }
-  function cfg(kind){return kind==="med"?{base:BASE_MEDS,cust:custom.meds,hid:custom.hidMeds,sel:msel,all:allMeds,word:"medicine"}:{base:BASE_PURPS,cust:custom.purps,hid:custom.hidPurps,sel:psel,all:allPurps,word:"purpose"}}
+  function cfg(kind){return kind==="med"?{base:BASE_MEDS,cust:custom.meds,hid:custom.hidMeds,all:allMeds,word:"medicine"}:{base:BASE_PURPS,cust:custom.purps,hid:custom.hidPurps,all:allPurps,word:"purpose"}}
   function renderMgr(kind){
     var c=cfg(kind),ul=$("mgr"+kind+"list");ul.textContent="";
     var list=c.all(),focusInp=null;
@@ -377,8 +422,11 @@ button.copybtn[aria-expanded="true"]{background:#ffffff;color:#000000;border-col
         if(hit)changed.push(e);
       });
     }
-    var wasSel=c.sel.value===oldName;
-    mgrEdit=null;if(wasSel)c.sel.value="";rebuildOptions();if(wasSel)c.sel.value=name;renderMgr(kind);
+    var wasSel=selHas(kind,oldName);
+    mgrEdit=null;
+    if(kind==="med"){if(wasSel)msel.values=msel.values.map(function(x){return x===oldName?name:x});rebuildOptions()}
+    else{if(wasSel)psel.value="";rebuildOptions();if(wasSel)psel.value=name}
+    renderMgr(kind);
     var ok=await saveLists();
     if(changed.length){
       if(mode==="account"&&col){try{await Promise.all(changed.map(function(e){return col.doc(e.id).set(e)}))}catch(err){say("Renamed the list item, but couldn't update some past entries. Try again.",true);return}}
@@ -391,7 +439,7 @@ button.copybtn[aria-expanded="true"]{background:#ffffff;color:#000000;border-col
     var c=cfg(kind),i=c.cust.indexOf(name);
     if(i>=0)c.cust.splice(i,1);
     else if(c.base.indexOf(name)>=0&&!hiddenHas(c.hid,name))c.hid.push(name);
-    if(c.sel.value===name)c.sel.value="";
+    selDrop(kind,name);
     rebuildOptions();renderMgr(kind);saveLists();
     say("Removed "+name+" from the "+c.word+" list. Past entries keep their "+c.word+".");
   }
@@ -399,12 +447,12 @@ button.copybtn[aria-expanded="true"]{background:#ffffff;color:#000000;border-col
     var c=cfg(kind),inp=$(kind==="med"?"newmed":"newpur"),name=inp.value.replace(/\s+/g," ").trim();
     if(!name){say("Type a name first.",true);inp.focus();return}
     var active=c.all().filter(function(x){return x.toLowerCase()===name.toLowerCase()})[0];
-    if(active){c.sel.value=active;say(active+" is already on the list. Selected it.")}
+    if(active){rebuildOptions();selAdd(kind,active);say(active+" is already on the list. Selected it.")}
     else{
       var baseHit=c.base.filter(function(x){return x.toLowerCase()===name.toLowerCase()})[0];
       if(baseHit){c.hid.splice(0,c.hid.length,...c.hid.filter(function(h){return h.toLowerCase()!==baseHit.toLowerCase()}));name=baseHit}
       else c.cust.push(name);
-      rebuildOptions();c.sel.value=name;renderMgr(kind);saveLists();say("Added "+name+" to the "+c.word+" list.");
+      rebuildOptions();selAdd(kind,name);renderMgr(kind);saveLists();say("Added "+name+" to the "+c.word+" list.");
     }
     inp.value="";inp.focus();
   }
@@ -417,36 +465,39 @@ button.copybtn[aria-expanded="true"]{background:#ffffff;color:#000000;border-col
     inp.addEventListener("keydown",function(ev){if(ev.key==="Enter"){ev.preventDefault();addOption(kind)}else if(ev.key==="Escape"){ev.preventDefault();close()}});
   });
   rebuildOptions();
-  function picked(){return msel.value?[msel.value]:[]}
+  function picked(){return msel.ordered()}
+  function qtyText(names,q){
+    var vals=names.map(function(n){return q[n]});
+    if(vals.every(function(v){return v===vals[0]}))return vals[0]||"";
+    return names.map(function(n){return n+" "+q[n]}).join(", ");
+  }
+  function qtyMapOf(e){var m={},names=namesOf(e);names.forEach(function(n){var v=e.qtys&&e.qtys[n]!=null?String(e.qtys[n]):(/^[1-4]$/.test(String(e.qty))?String(e.qty):"");if(v)m[n]=v});return m}
   function pickedPurps(){return psel.value?[psel.value]:[]}
-  function doseOf(n){return editingId&&origEntry&&origEntry.doses&&msel.value===n?(origEntry.doses[n]||""):""}
+  function doseOf(n){return editingId&&origEntry&&origEntry.doses?(origEntry.doses[n]||""):""}
   function medText(n){var d=doseOf(n);return d?n+" "+d+" mg":n}
   function ensureOpt(sel,v){if(v&&!Array.prototype.some.call(sel.options,function(o){return o.value===v})){var o=document.createElement("option");o.value=v;o.textContent=v;sel.appendChild(o)}}
   function resetForm(){
-    msel.value="";psel.value="";
-    Array.prototype.forEach.call(document.querySelectorAll("input[name=qty]"),function(i){i.checked=false});
+    msel.set([]);psel.value="";
     $("side").value="";$("date").value=todayStr();$("time").value=nowStr();
   }
   function setEditUi(on){$("ftitle").textContent=on?"Edit dose":"Add a dose";$("fsub").textContent=on?"Save changes":"Add to log";$("fcancel").hidden=!on}
   function cancelEdit(){editingId=null;origEntry=null;resetForm();setEditUi(false);render()}
   function startEdit(e){
     editingId=e.id;origEntry=e;
-    var names=namesOf(e),mv=names.length>1?(e.med||names.join(", ")):(names[0]||""),pv=purposeOf(e);
-    ensureOpt(msel,mv);ensureOpt(psel,pv);
-    $("date").value=e.date;$("time").value=e.time;msel.value=mv;
+    var names=namesOf(e),pv=purposeOf(e);
+    ensureOpt(psel,pv);
+    $("date").value=e.date;$("time").value=e.time;msel.set(names,qtyMapOf(e));
     psel.value=pv;
-    Array.prototype.forEach.call(document.querySelectorAll("input[name=qty]"),function(i){i.checked=(i.value===String(e.qty))});
     $("side").value=e.side||"";
     setEditUi(true);say("Editing the "+fmtTime(e.time)+" dose. Change anything, then choose Save changes.");
     render();$("f").scrollIntoView({block:"start"});
   }
   function startDuplicate(e){
     editingId=null;origEntry=e;setEditUi(false);
-    var names=namesOf(e),mv=names.length>1?(e.med||names.join(", ")):(names[0]||""),pv=purposeOf(e);
-    ensureOpt(msel,mv);ensureOpt(psel,pv);
-    $("date").value=todayStr();$("time").value=nowStr();msel.value=mv;
+    var names=namesOf(e),pv=purposeOf(e);
+    ensureOpt(psel,pv);
+    $("date").value=todayStr();$("time").value=nowStr();msel.set(names,qtyMapOf(e));
     psel.value=pv;
-    Array.prototype.forEach.call(document.querySelectorAll("input[name=qty]"),function(i){i.checked=(i.value===String(e.qty))});
     $("side").value="";
     say("Copied "+(e.med||names.join(", "))+". Check the time, then choose Add to log.");
     render();$("f").scrollIntoView({block:"start"});
@@ -789,20 +840,20 @@ button.copybtn[aria-expanded="true"]{background:#ffffff;color:#000000;border-col
   $("f").addEventListener("submit",async function(ev){
     ev.preventDefault();
     var names=picked(),purps=pickedPurps(),doses={};
-    names.forEach(function(n){var d=doseOf(n);if(d)doses[n]=d});
-    var keepMulti=origEntry&&namesOf(origEntry).length>1&&msel.value===(origEntry.med||namesOf(origEntry).join(", "));
-    if(keepMulti){names=namesOf(origEntry);doses=origEntry.doses||{}}
+    var qtys={},missing=[];
+    names.forEach(function(n){var d=doseOf(n);if(d)doses[n]=d;if(msel.q[n])qtys[n]=msel.q[n];else missing.push(n)});
     var e={id:editingId||("e"+Date.now().toString(36)+Math.random().toString(36).slice(2,6)),
-      date:$("date").value,time:$("time").value,meds:names,doses:doses,med:keepMulti?origEntry.med:names.map(medText).join(", "),
-      purposes:purps,purpose:purps.join(", "),qty:(document.querySelector("input[name=qty]:checked")||{}).value||"",side:$("side").value.trim(),ts:(editingId&&origEntry?origEntry.ts:null)||Date.now()};
-    if(!e.date||!e.time||!names.length||!e.qty){say("Date, time, medicine and quantity are required.",true);return}
+      date:$("date").value,time:$("time").value,meds:names,doses:doses,med:names.map(medText).join(", "),
+      purposes:purps,purpose:purps.join(", "),qty:qtyText(names,qtys),qtys:qtys,side:$("side").value.trim(),ts:(editingId&&origEntry?origEntry.ts:null)||Date.now()};
+    if(!e.date||!e.time||!names.length){say("Date, time and at least one medicine are required.",true);return}
+    if(missing.length){say("Choose a quantity taken for "+missing.join(", ")+".",true);$("medpanel").hidden=false;$("medbtn").setAttribute("aria-expanded","true");return}
     var ok=await save(e);
     if(ok){
       viewDay=(e.date===todayStr()?null:e.date);calMonth=monthOf(e.date);
       var was=editingId;
       editingId=null;origEntry=null;setEditUi(false);
-      msel.value="";psel.value="";
-      Array.prototype.forEach.call(document.querySelectorAll("input[name=qty]"),function(i){i.checked=false});$("side").value="";$("time").value=nowStr();
+      msel.set([]);psel.value="";
+      $("side").value="";$("time").value=nowStr();
       if(was){$("date").value=todayStr();say("Saved changes to "+e.med+" at "+fmtTime(e.time)+".")}
       else say("Added "+e.med+" at "+fmtTime(e.time)+".");
       render();
