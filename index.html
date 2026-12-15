@@ -165,6 +165,9 @@ input:focus,textarea:focus,select:focus{outline:2px solid var(--accent);outline-
 button.copybtn{background:#ffffff;color:#000000;border-color:#ffffff;font-weight:500}
 button.copybtn:hover{background:#ffffff;color:#000000;border-color:var(--gold)}
 button.copybtn[aria-expanded="true"]{background:#ffffff;color:#000000;border-color:var(--gold);box-shadow:0 0 0 2px var(--gold)}
+.daynote{display:grid;gap:8px;margin:0 0 12px}
+.daynote textarea{min-height:70px;resize:vertical}
+.eodnote{white-space:pre-wrap;margin:0 0 8px;font-size:14px}
 .copypanel{background:var(--surface);border:1px solid var(--gold);border-radius:10px;padding:12px 14px;display:grid;gap:10px;margin-bottom:10px}
 .copypanel h4{margin:0;font-size:14px}
 .copylist{display:grid;gap:6px}
@@ -277,6 +280,7 @@ button.copybtn[aria-expanded="true"]{background:#ffffff;color:#000000;border-col
   var entries=[], col=null, mode="device", armed=null, armTimer=null, snapTimer=null;
   var chemo={}, chemoCol=null, chemoArmed=null, chemoTimer=null, chemoDraft=null, LSC="medicine-log-chemo";
   var pumpRem={}, pumpCol=null, pumpArmed=null, pumpTimer=null, pumpDraft=null, LSP="medicine-log-pump";
+  var dayNotes={}, dnCol=null, dnDraft=null, LSD="medicine-log-daynotes";
   var eodOpen=false, eodDate=null, editingId=null, origEntry=null, viewDay=null, calMonth=null;
   var LS="medicine-log-entries";
 
@@ -522,6 +526,8 @@ button.copybtn[aria-expanded="true"]{background:#ffffff;color:#000000;border-col
         listDoc.onSnapshot(function(sn){if(sn.exists)loadLists(sn.data())},function(){})}catch(e){listDoc=null}
       try{chemoCol=db.doc("data/users/"+uid+"/prefs").collection("chemo");
         chemoCol.onSnapshot(function(sn){chemo={};sn.docs.forEach(function(d){chemo[d.id]=d.data()||{}});render()},function(){})}catch(e){chemoCol=null}
+      try{dnCol=db.doc("data/users/"+uid+"/prefs").collection("daynotes");
+        dnCol.onSnapshot(function(sn){dayNotes={};sn.docs.forEach(function(d){dayNotes[d.id]=d.data()||{}});render()},function(){})}catch(e){dnCol=null}
       try{pumpCol=db.doc("data/users/"+uid+"/prefs").collection("pump");
         pumpCol.onSnapshot(function(sn){pumpRem={};sn.docs.forEach(function(d){pumpRem[d.id]=d.data()||{}});render()},function(){})}catch(e){pumpCol=null}
       say("Loading your saved log...");
@@ -536,7 +542,7 @@ button.copybtn[aria-expanded="true"]{background:#ffffff;color:#000000;border-col
       });
     }else{
       try{loadLists(JSON.parse(localStorage.getItem(LSL)||"{}"))}catch(e){}
-      chemoLocal();pumpLocal();entries=lsRead(); say("Saved in this browser only."); render();
+      chemoLocal();pumpLocal();dnLocal();entries=lsRead(); say("Saved in this browser only."); render();
     }
   }
 
@@ -561,6 +567,32 @@ button.copybtn[aria-expanded="true"]{background:#ffffff;color:#000000;border-col
       render();
     }
     return true;
+  }
+  function dnLocal(){try{dayNotes=JSON.parse(localStorage.getItem(LSD)||"{}")||{}}catch(e){dayNotes={}}}
+  async function saveDayNote(day,rec){
+    if(mode==="account"&&dnCol){
+      try{if(rec)await dnCol.doc(day).set(rec);else await dnCol.doc(day).delete()}catch(e){say("Couldn't save the comment. Try again.",true);return false}
+    }else{
+      if(rec)dayNotes[day]=rec;else delete dayNotes[day];
+      try{localStorage.setItem(LSD,JSON.stringify(dayNotes))}catch(e){}
+      render();
+    }
+    return true;
+  }
+  function dayNoteText(day){var r=dayNotes[day];return r&&r.text?String(r.text):""}
+  function renderDayNote(day,sec){
+    var saved=dayNoteText(day),cur=(dnDraft&&dnDraft.day===day)?dnDraft.text:saved;
+    var box=el("div","daynote"),lab=el("label",null,"Comments for this day"),ta=document.createElement("textarea");
+    ta.id="daynote";ta.value=cur;ta.rows=3;ta.maxLength=2000;
+    ta.addEventListener("input",function(){dnDraft={day:day,text:ta.value};sv.disabled=(ta.value.trim()===saved.trim())});
+    lab.appendChild(ta);box.appendChild(lab);
+    var row=el("div","chemorow"),sv=el("button","primary mini","Save comment");sv.type="button";sv.disabled=(cur.trim()===saved.trim());
+    sv.onclick=function(){
+      var t=ta.value.trim();
+      saveDayNote(day,t?{text:t,ts:Date.now()}:null).then(function(ok){if(ok){dnDraft=null;say(t?"Saved the comment for "+fmtDate(day)+".":"Cleared the comment for "+fmtDate(day)+".");render()}});
+    };
+    row.appendChild(sv);if(saved&&cur.trim()===saved.trim())row.appendChild(el("span","status","Saved."));
+    box.appendChild(row);sec.appendChild(box);
   }
   async function save(entry){
     if(mode==="account"){
@@ -765,7 +797,7 @@ button.copybtn[aria-expanded="true"]{background:#ffffff;color:#000000;border-col
       dh.appendChild(cb2);
     }
     sec.appendChild(dh);renderCopyPanel(day,list,sec);
-    var mbar=el("div","daymarks");sec.appendChild(mbar);renderChemoCard(day,sec,mbar);renderPumpCard(day,sec,mbar);
+    var mbar=el("div","daymarks");sec.appendChild(mbar);renderChemoCard(day,sec,mbar);renderPumpCard(day,sec,mbar);renderDayNote(day,sec);
     if(!list.length){
       var em=el("div","empty");em.appendChild(el("strong",null,"No doses logged"));
       em.appendChild(el("span",null,day===todayStr()?"Fill in the form and choose Add to log. Each dose appears here.":"Nothing was logged on this day."));
@@ -808,6 +840,7 @@ button.copybtn[aria-expanded="true"]{background:#ffffff;color:#000000;border-col
       if(cl.length){var cul=el("ul","eodlist");cl.forEach(function(x){cul.appendChild(el("li",null,x))});box.appendChild(cul)}
     }
     var epm=pumpMap()[eodDate];if(epm)box.appendChild(el("p","status",pumpLine(epm)+"."));
+    var edn=dayNoteText(eodDate);if(edn){box.appendChild(el("p","status","Comments:"));box.appendChild(el("p","eodnote",edn))}
 
     if(!list.length){
       box.appendChild(el("p","status","No doses logged on this day."));
@@ -824,7 +857,7 @@ button.copybtn[aria-expanded="true"]{background:#ffffff;color:#000000;border-col
       }else box.appendChild(el("p","status","No side effects reported."));
     }
     var btns=el("div","eodbtns");
-    var pr=el("button","primary","Open day's log (PDF)");pr.type="button";pr.disabled=!(list.length||chemo[eodDate]||pumpMap()[eodDate]);
+    var pr=el("button","primary","Open day's log (PDF)");pr.type="button";pr.disabled=!(list.length||chemo[eodDate]||pumpMap()[eodDate]||dayNoteText(eodDate));
     pr.onclick=function(){openPdf("medicine-log-"+eodDate+".pdf",dayPdf(list,eodDate))};
     var cl=el("button",null,"Close");cl.type="button";cl.onclick=function(){eodOpen=false;renderEod()};
     btns.appendChild(pr);btns.appendChild(cl);box.appendChild(btns);
@@ -834,7 +867,7 @@ button.copybtn[aria-expanded="true"]{background:#ffffff;color:#000000;border-col
   $("eodbtn").onclick=function(){
     eodOpen=true;eodDate=todayStr();renderEod();$("eod").scrollIntoView({block:"start"});
     var l=dayEntries(eodDate);
-    if(l.length||chemo[eodDate]||pumpMap()[eodDate])openPdf("medicine-log-"+eodDate+".pdf",dayPdf(l,eodDate));
+    if(l.length||chemo[eodDate]||pumpMap()[eodDate]||dayNoteText(eodDate))openPdf("medicine-log-"+eodDate+".pdf",dayPdf(l,eodDate));
   };
 
   $("f").addEventListener("submit",async function(ev){
@@ -992,6 +1025,8 @@ button.copybtn[aria-expanded="true"]{background:#ffffff;color:#000000;border-col
       if(chemo[dateStr].notes)wrap("Chemo notes: "+chemo[dateStr].notes,TW,10).forEach(function(l){lines.push(l)});
     }
     var ppm=pumpMap()[dateStr];if(ppm)lines.push(pumpLine(ppm));
+    var pdn=dayNoteText(dateStr);
+    if(pdn){lines.push("Comments:");pdn.split(/\r?\n/).forEach(function(par){wrap(par||" ",TW,10).forEach(function(l){lines.push(l)})})}
     Object.keys(counts).sort().forEach(function(k){lines.push("- "+k+": "+counts[k]+(counts[k]===1?" dose":" doses"))});
     lines.push(sides.length?"Side effects reported:":"Side effects reported: none");
     sides.forEach(function(s){wrap("- "+s,TW,10).forEach(function(l){lines.push(l)})});
