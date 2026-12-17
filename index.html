@@ -167,6 +167,18 @@ button.copybtn:hover{background:#ffffff;color:#000000;border-color:var(--gold)}
 button.copybtn[aria-expanded="true"]{background:#ffffff;color:#000000;border-color:var(--gold);box-shadow:0 0 0 2px var(--gold)}
 .daynote{display:grid;gap:8px;margin:12px 0 0}
 .daynote textarea{min-height:70px;resize:vertical}
+.feelbox{display:grid;gap:6px;margin:12px 0 0}
+.feellab{font-size:.72rem;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--on-page-muted)}
+.feelscale{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:4px}
+.feelopt{display:block;cursor:pointer;position:relative}
+.feelopt input{position:absolute;left:0;top:0;width:1px;height:1px;opacity:0;pointer-events:none;margin:0}
+.feelopt>span{display:block;text-align:center;padding:7px 0;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--fg);font-size:13px;font-family:inherit;text-transform:none;letter-spacing:0}
+.feelem{display:block;font-size:19px;line-height:1.2;font-family:"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif}
+.feelnum{display:block;font-size:11px;margin-top:2px}
+.feelopt input:checked+span{background:var(--gold);color:#000;border-color:var(--gold);font-weight:600}
+.feelopt input:focus-visible+span{outline:2px solid #fff;outline-offset:2px}
+.feelrow{display:flex;justify-content:flex-end;align-items:center;gap:8px}
+.feelhint{font-size:12px;color:var(--on-page-muted)}
 .eodnote{white-space:pre-wrap;margin:0 0 8px;font-size:14px}
 .copypanel{background:var(--surface);border:1px solid var(--gold);border-radius:10px;padding:12px 14px;display:grid;gap:10px;margin-bottom:10px}
 .copypanel h4{margin:0;font-size:14px}
@@ -580,7 +592,27 @@ button.copybtn[aria-expanded="true"]{background:#ffffff;color:#000000;border-col
     return true;
   }
   function dayNoteText(day){var r=dayNotes[day];return r&&r.text?String(r.text):""}
+  function dayFeel(day){var r=dayNotes[day],n=r&&Number(r.feel);return n>=1&&n<=10?n:0}
+  function dayNoteAny(day){return !!(dayNoteText(day)||dayFeel(day))}
+  function noteRec(text,feel){if(!text&&!feel)return null;var r={ts:Date.now()};if(text)r.text=text;if(feel)r.feel=feel;return r}
+  var FEEL=["\uD83D\uDE2B","\uD83D\uDE29","\uD83D\uDE1F","\uD83D\uDE41","\uD83D\uDE10","\uD83D\uDE42","\uD83D\uDE0A","\uD83D\uDE04","\uD83D\uDE01","\uD83E\uDD29"];
+  function renderFeel(day,sec){
+    var cur=dayFeel(day),box=el("div","feelbox"),lab=el("span","feellab","How I felt today");
+    lab.id="feellab";box.appendChild(lab);
+    var rg=el("div","feelscale");rg.setAttribute("role","radiogroup");rg.setAttribute("aria-labelledby","feellab");
+    for(var i=1;i<=10;i++)(function(v){
+      var l=el("label","feelopt"),r=document.createElement("input");r.type="radio";r.name="feel";r.value=String(v);r.checked=(cur===v);
+      r.addEventListener("change",function(){saveDayNote(day,noteRec(dayNoteText(day),v)).then(function(ok){if(ok){say("Saved: felt "+v+" out of 10 on "+fmtDate(day)+".");render()}})});
+      l.appendChild(r);r.setAttribute("aria-label",v+" out of 10");
+      var sp=el("span",null),em=el("span","feelem",FEEL[v-1]),nm=el("span","feelnum",String(v));sp.appendChild(em);sp.appendChild(nm);l.appendChild(sp);rg.appendChild(l);
+    })(i);
+    box.appendChild(rg);
+    var row=el("div","feelrow");
+    if(cur){var cl=el("button","linkbtn","Clear");cl.type="button";cl.onclick=function(){saveDayNote(day,noteRec(dayNoteText(day),0)).then(function(ok){if(ok){say("Cleared how you felt on "+fmtDate(day)+".");render()}})};row.appendChild(cl)}
+    if(cur)box.appendChild(row);sec.appendChild(box);
+  }
   function renderDayNote(day,sec){
+    renderFeel(day,sec);
     var saved=dayNoteText(day),cur=(dnDraft&&dnDraft.day===day)?dnDraft.text:saved;
     var box=el("div","daynote"),lab=el("label",null,"Comments for this day"),ta=document.createElement("textarea");
     ta.id="daynote";ta.value=cur;ta.rows=3;ta.maxLength=2000;
@@ -589,7 +621,7 @@ button.copybtn[aria-expanded="true"]{background:#ffffff;color:#000000;border-col
     var row=el("div","chemorow"),sv=el("button","primary mini","Save comment");sv.type="button";sv.disabled=(cur.trim()===saved.trim());
     sv.onclick=function(){
       var t=ta.value.trim();
-      saveDayNote(day,t?{text:t,ts:Date.now()}:null).then(function(ok){if(ok){dnDraft=null;say(t?"Saved the comment for "+fmtDate(day)+".":"Cleared the comment for "+fmtDate(day)+".");render()}});
+      saveDayNote(day,noteRec(t,dayFeel(day))).then(function(ok){if(ok){dnDraft=null;say(t?"Saved the comment for "+fmtDate(day)+".":"Cleared the comment for "+fmtDate(day)+".");render()}});
     };
     row.appendChild(sv);if(saved&&cur.trim()===saved.trim())row.appendChild(el("span","status","Saved."));
     box.appendChild(row);sec.appendChild(box);
@@ -840,6 +872,7 @@ button.copybtn[aria-expanded="true"]{background:#ffffff;color:#000000;border-col
       if(cl.length){var cul=el("ul","eodlist");cl.forEach(function(x){cul.appendChild(el("li",null,x))});box.appendChild(cul)}
     }
     var epm=pumpMap()[eodDate];if(epm)box.appendChild(el("p","status",pumpLine(epm)+"."));
+    var efl=dayFeel(eodDate);if(efl)box.appendChild(el("p","status","How I felt today: "+efl+" out of 10."));
     var edn=dayNoteText(eodDate);if(edn){box.appendChild(el("p","status","Comments:"));box.appendChild(el("p","eodnote",edn))}
 
     if(!list.length){
@@ -857,7 +890,7 @@ button.copybtn[aria-expanded="true"]{background:#ffffff;color:#000000;border-col
       }else box.appendChild(el("p","status","No side effects reported."));
     }
     var btns=el("div","eodbtns");
-    var pr=el("button","primary","Open day's log (PDF)");pr.type="button";pr.disabled=!(list.length||chemo[eodDate]||pumpMap()[eodDate]||dayNoteText(eodDate));
+    var pr=el("button","primary","Open day's log (PDF)");pr.type="button";pr.disabled=!(list.length||chemo[eodDate]||pumpMap()[eodDate]||dayNoteAny(eodDate));
     pr.onclick=function(){openPdf("medicine-log-"+eodDate+".pdf",dayPdf(list,eodDate))};
     var cl=el("button",null,"Close");cl.type="button";cl.onclick=function(){eodOpen=false;renderEod()};
     btns.appendChild(pr);btns.appendChild(cl);box.appendChild(btns);
@@ -867,7 +900,7 @@ button.copybtn[aria-expanded="true"]{background:#ffffff;color:#000000;border-col
   $("eodbtn").onclick=function(){
     eodOpen=true;eodDate=todayStr();renderEod();$("eod").scrollIntoView({block:"start"});
     var l=dayEntries(eodDate);
-    if(l.length||chemo[eodDate]||pumpMap()[eodDate]||dayNoteText(eodDate))openPdf("medicine-log-"+eodDate+".pdf",dayPdf(l,eodDate));
+    if(l.length||chemo[eodDate]||pumpMap()[eodDate]||dayNoteAny(eodDate))openPdf("medicine-log-"+eodDate+".pdf",dayPdf(l,eodDate));
   };
 
   $("f").addEventListener("submit",async function(ev){
@@ -1025,6 +1058,7 @@ button.copybtn[aria-expanded="true"]{background:#ffffff;color:#000000;border-col
       if(chemo[dateStr].notes)wrap("Chemo notes: "+chemo[dateStr].notes,TW,10).forEach(function(l){lines.push(l)});
     }
     var ppm=pumpMap()[dateStr];if(ppm)lines.push(pumpLine(ppm));
+    var pfl=dayFeel(dateStr);if(pfl)lines.push("How I felt today: "+pfl+" / 10");
     var pdn=dayNoteText(dateStr);
     if(pdn){lines.push("Comments:");pdn.split(/\r?\n/).forEach(function(par){wrap(par||" ",TW,10).forEach(function(l){lines.push(l)})})}
     Object.keys(counts).sort().forEach(function(k){lines.push("- "+k+": "+counts[k]+(counts[k]===1?" dose":" doses"))});
