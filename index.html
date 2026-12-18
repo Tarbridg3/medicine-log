@@ -229,7 +229,6 @@ button.copybtn[aria-expanded="true"]{background:#ffffff;color:#000000;border-col
       <p class="sub" id="today"></p>
     </div>
     <div class="actions">
-      <button type="button" id="blank">Blank Page</button>
       <button type="button" id="export">Export Data</button>
       <button type="button" id="eodbtn" class="gold">End of day</button>
     </div>
@@ -779,14 +778,13 @@ button.copybtn[aria-expanded="true"]{background:#ffffff;color:#000000;border-col
     if(ok)say("Removed the pump removal mark for "+fmtDate(day)+".");
   }
 
-  /* copy a day's doses to another day */
+  /* copy the previous day's doses onto the day being viewed */
   var copyUi=null;
-  function nextDay(day){var p=day.split("-"),d=new Date(+p[0],+p[1]-1,+p[2]+1);return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate())}
-  function renderCopyPanel(day,list,sec){
+  function prevDay(day){var p=day.split("-"),d=new Date(+p[0],+p[1]-1,+p[2]-1);return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate())}
+  function renderCopyPanel(day,sec){
     var cu=copyUi;if(!cu||cu.day!==day)return;
-    var box=el("div","copypanel");box.appendChild(el("h4",null,"Copy doses to another day"));
-    var lab=el("label",null,"Copy to"),di=document.createElement("input");di.type="date";di.id="copydate";di.value=cu.target;
-    di.addEventListener("input",function(){cu.target=di.value});lab.appendChild(di);box.appendChild(lab);
+    var list=dayEntries(cu.src);
+    var box=el("div","copypanel");box.appendChild(el("h4",null,"Copy doses from "+fmtDate(cu.src)+" to "+fmtDate(day)));
     var ul=el("div","copylist");
     list.forEach(function(e){
       var l=el("label","copyitem"),cb=document.createElement("input");cb.type="checkbox";cb.checked=!!cu.sel[e.id];
@@ -797,15 +795,13 @@ button.copybtn[aria-expanded="true"]{background:#ffffff;color:#000000;border-col
     var row=el("div","chemorow"),go=el("button","primary mini","Copy"),cx=el("button","mini","Cancel");go.type="button";cx.type="button";
     go.onclick=async function(){
       var chosen=list.filter(function(e){return cu.sel[e.id]});
-      if(!cu.target){say("Choose the day to copy to.",true);return}
-      if(cu.target===day){say("Choose a different day than the one you are copying from.",true);return}
       if(!chosen.length){say("Select at least one dose to copy.",true);return}
       var n=0,t=Date.now();
       for(var i=0;i<chosen.length;i++){
-        var s=chosen[i],c=Object.assign({},s,{id:"e"+(t+i).toString(36)+Math.random().toString(36).slice(2,6),date:cu.target,ts:t+i});
+        var s=chosen[i],c=Object.assign({},s,{id:"e"+(t+i).toString(36)+Math.random().toString(36).slice(2,6),date:day,ts:t+i});
         if(await save(c))n++;else break;
       }
-      if(n){var tg=cu.target;copyUi=null;viewDay=(tg===todayStr()?null:tg);calMonth=monthOf(tg);render();say("Copied "+n+(n===1?" dose":" doses")+" to "+fmtDate(tg)+".")}
+      if(n){copyUi=null;render();say("Copied "+n+(n===1?" dose":" doses")+" from "+fmtDate(cu.src)+".")}
     };
     cx.onclick=function(){copyUi=null;render()};
     row.appendChild(go);row.appendChild(cx);box.appendChild(row);sec.appendChild(box);
@@ -823,15 +819,17 @@ button.copybtn[aria-expanded="true"]{background:#ffffff;color:#000000;border-col
       var pb=el("button","mini printbtn","Print Meds");pb.type="button";pb.setAttribute("aria-label","Print "+fmtDate(day));
       pb.onclick=function(){openPdf("medicine-log-"+day+".pdf",dayPdf(list,day))};
       dh.appendChild(pb);
-      var cb2=el("button","mini copybtn","Copy Day");cb2.type="button";cb2.setAttribute("aria-expanded",String(!!(copyUi&&copyUi.day===day)));
-      cb2.onclick=function(){
-        if(copyUi&&copyUi.day===day){copyUi=null}
-        else{var sel={};list.forEach(function(e){sel[e.id]=true});copyUi={day:day,target:nextDay(day),sel:sel}}
-        render();
-      };
-      dh.appendChild(cb2);
     }
-    sec.appendChild(dh);renderCopyPanel(day,list,sec);
+    var src=prevDay(day),cb2=el("button","mini copybtn","Copy Previous Day");cb2.type="button";cb2.setAttribute("aria-expanded",String(!!(copyUi&&copyUi.day===day)));
+    cb2.setAttribute("aria-label","Copy doses from "+fmtDate(src)+" to "+fmtDate(day));
+    cb2.onclick=function(){
+      if(copyUi&&copyUi.day===day){copyUi=null;render();return}
+      var pl=dayEntries(src);
+      if(!pl.length){say("Nothing was logged on "+fmtDate(src)+" to copy.",true);return}
+      var sel={};pl.forEach(function(e){sel[e.id]=true});copyUi={day:day,src:src,sel:sel};render();
+    };
+    dh.appendChild(cb2);
+    sec.appendChild(dh);renderCopyPanel(day,sec);
     var mbar=el("div","daymarks");sec.appendChild(mbar);renderChemoCard(day,sec,mbar);renderPumpCard(day,sec,mbar);
     if(!list.length){
       var em=el("div","empty");em.appendChild(el("strong",null,"No doses logged"));
@@ -1075,7 +1073,6 @@ button.copybtn[aria-expanded="true"]{background:#ffffff;color:#000000;border-col
     var out=pages.map(function(q,i){finish(q);q.p.txt("F3",9,PM,24,"Page "+(i+1)+" of "+pages.length);return q.p.out()});
     return buildPdf(out);
   }
-  $("blank").onclick=function(){saveFile("medicine-log-blank.pdf",blankPdf())};
 
   /* ---------- Excel export (.xlsx, built without libraries) ---------- */
   function crc32(u8){
